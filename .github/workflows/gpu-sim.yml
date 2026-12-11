@@ -61,7 +61,7 @@ jobs:
           export PATH="$PATH_CUDA:$PATH"
           bash native/build_cuda.sh
           ls -l auralis/lib/linux-x86_64/
-          cuobjdump --list-ptx auralis/lib/linux-x86_64/libauralis_cuda.so
+          if command -v cuobjdump >/dev/null; then cuobjdump --list-ptx auralis/lib/linux-x86_64/libauralis_cuda.so; fi
 
       - name: Run the GPU tests on the simulated GPUs
         run: |
