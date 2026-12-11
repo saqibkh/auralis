@@ -1,0 +1,69 @@
+name: CUDA core on a simulated GPU
+
+# Optional, non-required check. The hosted runners have no GPU, so the regular
+# tests run the CUDA core in its CPU emulation (AURALIS_GPU=0). This job builds
+# the real CUDA library and runs the GPU-versus-emulation tests on a simulated
+# NVIDIA H100 (https://github.com/pantheongpu/pantheonsim). A simulator cannot
+# reproduce hardware-specific behavior or timing, so it complements real-GPU
+# testing and does not replace it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpu-sim-trial]
+  pull_request:
+    paths:
+      - "native/**"
+      - "tests/test_gpu_tracer_deterministic.py"
+      - "tests/test_fdtd_multi_device.py"
+      - ".github/workflows/gpu-sim.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cuda-sim:
+    name: CUDA 12.6, 2 simulated H100
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up two simulated GPUs and the CUDA toolkit
+        uses: pantheongpu/setup-pantheonsim@18b4b862a1d2d853220bc034f72df5e843aa7ffa
+        with:
+          gpu: nvidia/h100
+          count: 2
+          cuda-toolkit: "12.6"
+          verify-attestation: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Auralis with the CPU library and the CUDA emulation
+        env:
+          AURALIS_BUILD_CUDA: "0"
+          AURALIS_BUILD_EMU: "1"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -v -e ".[dev]"
+
+      # The simulator runs PTX only, and needs the shared CUDA runtime.
+      - name: Build the CUDA library for the simulated GPU (PTX only, shared cudart)
+        env:
+          PATH_CUDA: /usr/local/cuda-12.6/bin
+          AUR_CUDA_ARCH: compute_90
+          NVCC_APPEND_FLAGS: -cudart shared
+        run: |
+          export PATH="$PATH_CUDA:$PATH"
+          bash native/build_cuda.sh
+          ls -l auralis/lib/linux-x86_64/
+          cuobjdump --list-ptx auralis/lib/linux-x86_64/libauralis_cuda.so
+
+      - name: Run the GPU tests on the simulated GPUs
+        run: |
+          vgpu run python -m pytest -q -x -rs --durations=10 \
+            tests/test_gpu_tracer_deterministic.py tests/test_fdtd_multi_device.py
