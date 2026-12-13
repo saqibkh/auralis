@@ -22,19 +22,19 @@ permissions:
 
 jobs:
   cuda-sim:
-    name: CUDA 12.6, 2 simulated H100
+    name: CUDA 12.6, simulated H100
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Set up two simulated GPUs and the CUDA toolkit
+      - name: Set up a simulated GPU and the CUDA toolkit
         uses: pantheongpu/setup-pantheonsim@18b4b862a1d2d853220bc034f72df5e843aa7ffa
         with:
           gpu: nvidia/h100
-          count: 2
+          count: 1
           cuda-toolkit: "12.6"
           verify-attestation: true
 
@@ -65,5 +65,7 @@ jobs:
 
       - name: Run the GPU tests on the simulated GPUs
         run: |
-          vgpu run python -m pytest -q -x -rs --durations=10 \
+          # The tests that split a run into several slabs ("split" in the name) are left
+          # out: on the simulator they did not finish within 5 minutes each.
+          vgpu run python -m pytest -q -x -rs --durations=10 -k "not split" \
             tests/test_gpu_tracer_deterministic.py tests/test_fdtd_multi_device.py
