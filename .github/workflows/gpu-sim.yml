@@ -9,7 +9,7 @@ name: CUDA core on a simulated GPU
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [gpu-sim-pr-test]
     paths:
       - "native/**"
       - "tests/test_gpu_tracer_deterministic.py"
